@@ -12,3 +12,4 @@ C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Release\net10.0\r
 C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Release\net10.0\EndField.Blackjack.pdb
 C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Release\net10.0\EndField.Blackjack.genruntimeconfig.cache
 C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Release\net10.0\ref\EndField.Blackjack.dll
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Release\net10.0\EndField.Blackjack.sourcelink.json

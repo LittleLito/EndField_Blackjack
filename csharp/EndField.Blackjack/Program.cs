@@ -520,12 +520,26 @@ internal static class Program
         }
     }
 
-    /// <summary>固定混合臂的 λ 扫描：λ=1 是纯均衡口径，λ=0 是纯基线(c=0.5)口径。</summary>
+    /// <summary>固定混合臂的 λ 扫描：λ=1 是纯均衡口径，λ=0 是纯基线(c=0.5)口径。seedArg 可为整数基址、random 或 @种子文件。</summary>
     private static void BlendSweep(
         int games, int rounds, string seedArg = "0", double lambdaMin = 0.0, double lambdaMax = 1.0)
     {
         int[] seeds;
-        if (seedArg == "random")
+        if (seedArg.StartsWith("@"))
+        {
+            var rawSeeds = File.ReadAllText(seedArg[1..]);
+            seeds = rawSeeds
+                .Split(new[] { ',', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse)
+                .ToArray();
+            if (seeds.Length != games)
+            {
+                throw new ArgumentException($"种子文件 {seedArg[1..]} 有 {seeds.Length} 个种子，应为 {games}");
+            }
+
+            Console.WriteLine("每局独立随机种子：" + string.Join(",", seeds));
+        }
+        else if (seedArg == "random")
         {
             seeds = new int[games];
             for (var i = 0; i < games; i++)

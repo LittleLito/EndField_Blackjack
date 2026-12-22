@@ -637,8 +637,8 @@ public static class Solver
             ? value
             : Utility.WinShare;
         var postView = forcedRoot < 0.5
-            ? view
-            : view.Select(state => state.Pid == pid ? state with { Status = Status.Stand } : state).ToArray();
+            ? view.Select(state => state.Pid == pid ? state with { Status = Status.Stand } : state).ToArray()
+            : view;
         var scratch = new Dictionary<string, Distribution>();
         var distributions = new Dictionary<int, Distribution>(solution.Distributions);
         for (var iteration = 0; iteration < iterations; iteration++)

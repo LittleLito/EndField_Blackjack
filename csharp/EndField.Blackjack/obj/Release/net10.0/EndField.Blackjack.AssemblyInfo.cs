@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("EndField.Blackjack")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d4d0fa45ac23a0341cadeb0e48b24f0a0bbed9cf")]
 [assembly: System.Reflection.AssemblyProductAttribute("EndField.Blackjack")]
 [assembly: System.Reflection.AssemblyTitleAttribute("EndField.Blackjack")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
