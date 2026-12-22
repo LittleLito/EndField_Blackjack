@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.maa_runtime/
+.elevated_bridge/
+runs/

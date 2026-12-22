@@ -1,0 +1,14 @@
+{
+  "capture_method": "ScreenDC",
+  "input_method": "Seize",
+  "keyboard_method": null,
+  "actions": {
+    "draw": {"x": null, "y": null},
+    "stand": {"x": null, "y": null}
+  },
+  "_notes": [
+    "坐标以 MaaFramework 截图（窗口像素）为基准，标定前保持 null，--execute 会拒绝点击。",
+    "PC 官服 Endfield.exe 以管理员运行；请以管理员启动本工具，并保持游戏窗口前台、不遮挡。",
+    "先用 `python -m endfield_autotest capture --tag baseline` 截图，再用图像工具读取抽牌/停牌按钮中心。"
+  ]
+}

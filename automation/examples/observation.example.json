@@ -1,0 +1,130 @@
+{
+  "view": [
+    {
+      "pid": 0,
+      "known_deck": [
+        "S8",
+        "S5",
+        "D4",
+        "DA",
+        "H10",
+        "HQ",
+        "H9",
+        "S10",
+        "D9"
+      ],
+      "deck_count": 9,
+      "hand": [],
+      "points": 0,
+      "limit": 21,
+      "extra": 0,
+      "status": "active",
+      "soft_aces": 0,
+      "guard_used": false,
+      "limit_used": false,
+      "limit_triggers": 0
+    },
+    {
+      "pid": 1,
+      "known_deck": [
+        "C9",
+        "S6",
+        "SA",
+        "DJ",
+        "H8/回溯",
+        "H2",
+        "D5",
+        "D3",
+        "H6",
+        "S7"
+      ],
+      "deck_count": 10,
+      "hand": [],
+      "points": 0,
+      "limit": 21,
+      "extra": 0,
+      "status": "active",
+      "soft_aces": 0,
+      "guard_used": false,
+      "limit_used": false,
+      "limit_triggers": 0
+    },
+    {
+      "pid": 2,
+      "known_deck": [
+        "H4",
+        "HK",
+        "C7",
+        "D7",
+        "D6",
+        "DQ",
+        "CA",
+        "C10",
+        "H7",
+        "D8",
+        "C9"
+      ],
+      "deck_count": 11,
+      "hand": [],
+      "points": 0,
+      "limit": 21,
+      "extra": 0,
+      "status": "active",
+      "soft_aces": 0,
+      "guard_used": false,
+      "limit_used": false,
+      "limit_triggers": 0
+    },
+    {
+      "pid": 3,
+      "known_deck": [
+        "CK",
+        "C3",
+        "SJ",
+        "C2",
+        "C5",
+        "DK",
+        "C6",
+        "D2",
+        "D10",
+        "C8",
+        "H10/黄金",
+        "D10/回溯"
+      ],
+      "deck_count": 12,
+      "hand": [],
+      "points": 0,
+      "limit": 23,
+      "extra": 0,
+      "status": "active",
+      "soft_aces": 0,
+      "guard_used": false,
+      "limit_used": false,
+      "limit_triggers": 0
+    }
+  ],
+  "effects": {
+    "0": [],
+    "1": [],
+    "2": [
+      {
+        "name": "换血",
+        "suits": []
+      }
+    ],
+    "3": [
+      {
+        "name": "末位之金",
+        "suits": []
+      },
+      {
+        "name": "食腐者",
+        "suits": []
+      }
+    ]
+  },
+  "meta": {
+    "note": "示例观察：取自离线模拟的合法局面，用于演示 observation JSON 格式；不是实机截图。",
+    "source": "offline-0000 round 2 turn 1"
+  }
+}

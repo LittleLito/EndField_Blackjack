@@ -1,0 +1,4 @@
+maafw==6.1.0rc1
+Pillow>=11
+numpy>=2
+pytest>=8

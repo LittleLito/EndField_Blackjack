@@ -1,0 +1,14 @@
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\bin\Debug\net10.0\EndField.Blackjack.exe
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\bin\Debug\net10.0\EndField.Blackjack.deps.json
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\bin\Debug\net10.0\EndField.Blackjack.runtimeconfig.json
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\bin\Debug\net10.0\EndField.Blackjack.dll
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\bin\Debug\net10.0\EndField.Blackjack.pdb
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Debug\net10.0\EndField.Blackjack.GeneratedMSBuildEditorConfig.editorconfig
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Debug\net10.0\EndField.Blackjack.AssemblyInfoInputs.cache
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Debug\net10.0\EndField.Blackjack.AssemblyInfo.cs
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Debug\net10.0\EndField.Blackjack.csproj.CoreCompileInputs.cache
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Debug\net10.0\EndField.Blackjack.dll
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Debug\net10.0\refint\EndField.Blackjack.dll
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Debug\net10.0\EndField.Blackjack.pdb
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Debug\net10.0\EndField.Blackjack.genruntimeconfig.cache
+C:\D\Projects\EndField_Blackjack\csharp\EndField.Blackjack\obj\Debug\net10.0\ref\EndField.Blackjack.dll
