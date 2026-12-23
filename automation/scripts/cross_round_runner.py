@@ -31,6 +31,7 @@ if str(AUTOMATION) not in sys.path:
     sys.path.insert(0, str(AUTOMATION))
 
 from endfield_autotest import cross_round as cr  # noqa: E402
+from endfield_autotest.controls import controls_path as live_controls_path, load_controls  # noqa: E402
 from endfield_autotest.live_display import publish_progress, publish_waiting  # noqa: E402
 from endfield_autotest.maa_io import Win32Session  # noqa: E402
 from endfield_autotest.storage import DEFAULT_RUNS_ROOT, RunStore, new_run_id  # noqa: E402
@@ -97,7 +98,9 @@ def _session_options(args: argparse.Namespace) -> tuple[str, str]:
     return capture_method, input_method
 
 
-def _run_bridge_decision(args: argparse.Namespace, run_id: str) -> int:
+def _run_bridge_decision(
+    args: argparse.Namespace, run_id: str, control_file: Path | None = None
+) -> int:
     cmd = [
         sys.executable,
         str(BRIDGE_CALL),
@@ -107,6 +110,8 @@ def _run_bridge_decision(args: argparse.Namespace, run_id: str) -> int:
         "--run-id",
         run_id,
     ]
+    if control_file is not None:
+        cmd += ["--control-file", str(control_file)]
     if getattr(args, "players", ""):
         cmd += ["--players", str(args.players)]
     if getattr(args, "runs_root", ""):
@@ -119,7 +124,7 @@ def _run_bridge_decision(args: argparse.Namespace, run_id: str) -> int:
         cmd += ["--input-method", str(args.input_method)]
     env = os.environ.copy()
     env["ENDFIELD_BRIDGE_TIMEOUT"] = BRIDGE_DECISION_TIMEOUT
-    print("[cross] 调用管理员桥：采集 4 家 → C# 求解 → 点击（约 7 秒）...", flush=True)
+    print("[cross] 调用管理员桥：采集 4 家 → C# 求解 → 按开关决定是否点击（约 7 秒）...", flush=True)
     completed = subprocess.run(cmd, cwd=str(AUTOMATION), env=env)
     return int(completed.returncode)
 
@@ -127,6 +132,8 @@ def _run_bridge_decision(args: argparse.Namespace, run_id: str) -> int:
 def run(args: argparse.Namespace) -> int:
     base = getattr(args, "run_id", "") or new_run_id("cross-round")
     root = Path(getattr(args, "runs_root", "") or DEFAULT_RUNS_ROOT)
+    controls_file = live_controls_path(root / "live-display")
+    control_state = load_controls(controls_file)
     loop_store = RunStore(run_id=f"{base}-loop", root=root)
     stop_file = Path(getattr(args, "stop_file", "") or cr.cross_round_stop_path(root))
     lock_file = Path(getattr(args, "lock_file", "") or (root / "live-display" / "cross-round.lock"))
@@ -168,6 +175,10 @@ def run(args: argparse.Namespace) -> int:
                 "clicked_decisions": clicked,
                 "stop_reason": stop_reason or "running",
                 "last_state": last_state,
+                "controls": {
+                    "auto_predict": control_state.auto_predict,
+                    "auto_click": control_state.auto_click,
+                },
                 "iterations": records,
             },
         )
@@ -228,6 +239,24 @@ def run(args: argparse.Namespace) -> int:
                             last_state = None
                             last_note = None
 
+                        new_controls = load_controls(controls_file)
+                        if new_controls != control_state:
+                            control_state = new_controls
+                            print(
+                                "[cross] 自动开关：自动胜率预测="
+                                + ("开" if control_state.auto_predict else "关")
+                                + "，自动点选决策="
+                                + ("开" if control_state.auto_click else "关"),
+                                flush=True,
+                            )
+                            write_manifest()
+                        if state == "decision" and not control_state.auto_predict:
+                            # 预测关闭：不采集、不求解、不点击；继续轻量轮询。
+                            decision_since = None
+                            publish_status("predict_off")
+                            time.sleep(poll_s)
+                            continue
+
                         if state == "decision":
                             now = time.monotonic()
                             if decision_since is None:
@@ -265,6 +294,10 @@ def run(args: argparse.Namespace) -> int:
             if state != "decision":
                 continue
 
+            control_state = load_controls(controls_file)
+            if not control_state.auto_predict:
+                continue
+
             # ---------- one decision through the elevated bridge ----------
             if halted():
                 stop_reason = "手动停止" if stop_file.is_file() else "达到时限"
@@ -277,7 +310,7 @@ def run(args: argparse.Namespace) -> int:
             run_id = f"{base}-t{iterations}"
             print(f"[cross] === decision {iterations}: run_id={run_id} ===", flush=True)
             try:
-                rc = _run_bridge_decision(args, run_id)
+                rc = _run_bridge_decision(args, run_id, controls_file)
             except KeyboardInterrupt:
                 stop_reason = "手动中断"
                 print("\n[cross] 收到 Ctrl+C，准备停止。", flush=True)

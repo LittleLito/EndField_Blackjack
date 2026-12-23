@@ -160,3 +160,41 @@ def test_cross_round_waits_at_shop_without_acting_until_decision(tmp_path, monke
     )
     assert cr.auto_round_loop(args) == 0
     assert collect_calls == ["cross-round-shop-start-t1"]
+
+
+def test_auto_round_loop_does_not_collect_when_prediction_is_off(tmp_path, monkeypatch) -> None:
+    from endfield_autotest.controls import AutomationControls, controls_path, save_controls
+
+    save_controls(AutomationControls(False, False), controls_path(tmp_path / "live-display"))
+    sequence = _States(["decision", "decision", "match_end"])
+    collect_calls: list[str] = []
+    published: list[str] = []
+
+    monkeypatch.setattr(cr, "Win32Session", lambda **kwargs: _FakeSession())
+    monkeypatch.setattr(cr, "MaaOcr", lambda controller: object())
+    monkeypatch.setattr(cr, "detect_ui_state", sequence)
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(
+        cr, "publish_progress", lambda run_id, phase, *, note="", result=None: published.append(note) or True
+    )
+    monkeypatch.setattr(cr, "publish_waiting", lambda *a, **k: True)
+
+    import endfield_autotest.collector as collector
+
+    monkeypatch.setattr(collector, "collect_fast_info", lambda args: collect_calls.append(args.run_id) or 0)
+    args = types.SimpleNamespace(
+        run_id="cross-round-predict-off",
+        runs_root=str(tmp_path),
+        cross_stop_file=str(tmp_path / "stop.flag"),
+        cross_poll=0.0,
+        cross_decision_settle=0.0,
+        cross_max_minutes=0.0,
+        wait_new_decision=False,
+        hwnd=0,
+        method="",
+        input_method="",
+        config=None,
+    )
+    assert cr.auto_round_loop(args) == 0
+    assert collect_calls == []
+    assert any("自动胜率预测已关闭" in note for note in published)

@@ -65,3 +65,14 @@ def test_tangtang_sticker_asset_is_present() -> None:
     gui = _gui_module()
     assert gui.TANGTANG_IMAGE.is_file()
     assert gui.TANGTANG_IMAGE.name == "tangtang.png"
+
+
+def test_auto_toggles_are_the_far_right_column_of_the_decision_bar() -> None:
+    source = (AUTOMATION / "scripts" / "live_display_gui.py").read_text(encoding="utf-8")
+    assert "control_bar" not in source
+    block = source[source.index("def _build_decision_panel"):source.index("def _tangtang_photo")]
+    assert "columns.grid_columnconfigure(4, weight=0)" in block
+    assert "col4.grid(row=0, column=4" in block
+    assert 'self.auto_predict_toggle.pack(anchor="w")' in block
+    assert 'self.auto_click_toggle.pack(anchor="w", pady=(4, 0))' in block
+    assert "self._update_control_widgets()" in block

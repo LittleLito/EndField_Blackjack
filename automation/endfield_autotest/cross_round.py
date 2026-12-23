@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .hidden_state import RoundTracker
+from .controls import controls_path, load_controls
 from .info_probe import _is_decision, _small_ocr
 from .live_display import publish_progress, publish_waiting
 from .maa_io import Win32Session
@@ -40,6 +41,7 @@ STATE_NOTES = {
     "unknown": "跨轮已开启 · 等待下一决策界面",
     "clearing": "跨轮 · 等待本次操作生效…",
     "stabilizing": "跨轮 · 决策界面已出现，等待画面稳定…",
+    "predict_off": "自动胜率预测已关闭 · 开启后自动开始",
 }
 
 
@@ -115,6 +117,7 @@ def auto_round_loop(args: Any) -> int:
 
     base = getattr(args, "run_id", "") or new_run_id("cross-round")
     root = Path(getattr(args, "runs_root", "") or DEFAULT_RUNS_ROOT)
+    controls_file = controls_path(root / "live-display")
     loop_store = RunStore(run_id=f"{base}-loop", root=root)
     stop_file = Path(getattr(args, "cross_stop_file", "") or cross_round_stop_path(root))
     poll_s = max(0.2, float(getattr(args, "cross_poll", CROSS_POLL_S) or CROSS_POLL_S))
@@ -217,6 +220,12 @@ def auto_round_loop(args: Any) -> int:
                             last_state = None
                             last_note = None
 
+                        if state == "decision" and not load_controls(controls_file).auto_predict:
+                            decision_since = None
+                            publish_status("predict_off")
+                            time.sleep(poll_s)
+                            continue
+
                         if state == "decision":
                             # Wait a moment for the buttons/deal animation to
                             # settle before touching info panels. Entering the
@@ -256,6 +265,8 @@ def auto_round_loop(args: Any) -> int:
             if reason:
                 stop_reason = reason
                 break
+            if not load_controls(controls_file).auto_predict:
+                continue
             iterations += 1
             run_id = f"{base}-t{iterations}"
             iteration_args = copy.copy(args)
@@ -265,6 +276,7 @@ def auto_round_loop(args: Any) -> int:
             # limit_used / limit_triggers from one decision screen to the next
             # and resets itself when board turn_no == 1.
             iteration_args.hidden_tracker = hidden_tracker
+            iteration_args.control_file = str(controls_file)
             print(f"[cross] === decision {iterations}: run_id={run_id} ===")
             rc = collect_fast_info(iteration_args)
 

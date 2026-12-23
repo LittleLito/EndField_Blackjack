@@ -24,6 +24,7 @@ import numpy as np
 
 from .board import BoardRecognizer
 from .bridge import SolverClient
+from .controls import load_controls
 from .info import (
     SUIT_ROW_ORDER,
     blessing_scroll_thumb_end,
@@ -58,6 +59,32 @@ PLAYER_ENTRIES: dict[str, tuple[int, int]] = {
 TAB_BLESS = (847, 177)
 TAB_DECK = (1169, 179)
 CLOSE = (1232, 27)
+
+
+def _live_controls(args: Any):
+    """Read the GUI-owned switches; a missing file means both on (legacy)."""
+    return load_controls(getattr(args, "control_file", "") or None)
+
+
+def _auto_click_requested(args: Any) -> bool:
+    """Whether the current screen may be clicked after solving."""
+    if bool(getattr(args, "no_auto_click", False)):
+        return False
+    controls = _live_controls(args)
+    return bool(controls.auto_predict and controls.auto_click)
+
+
+def _publish_auto_result(result: dict[str, Any]) -> bool:
+    """Final display snapshot: clicked / prediction-only / error are different."""
+    auto = result.get("auto") or {}
+    if auto.get("clicked"):
+        return publish_result(result, "clicked", history=True)
+    if auto.get("click_skipped_reason"):
+        return publish_result(
+            result, "decision", note="自动点选决策已关闭 · 仅显示胜率预测", history=True
+        )
+    return publish_result(result, "error", history=True)
+
 
 # Swiping inside the blessing list scrolls content upward (reveals lower rows).
 BLESSING_SWIPE = (760, 525, 760, 300, 260)  # x1,y1,x2,y2,duration_ms
@@ -490,52 +517,52 @@ def collect_info(args: Any) -> int:
                         f"[auto] solver at +{solve_at_s:.2f}s action={response.action} "
                         f"U停={response.value_if_stand:.4f} U抽={response.value_if_draw:.4f}"
                     )
-                    check_image = session.capture()
-                    still_decision = _is_decision(ocr, check_image)
-                    result["auto"]["still_decision_before_click"] = still_decision
-                    if still_decision and response.action in ("draw", "stand"):
-                        cx, cy = (1123, 683) if response.action == "draw" else (147, 683)
-                        click_at = time.perf_counter() - decision_at
-                        session.click(cx, cy, hold_ms=80)
-                        result["auto"]["click_at_s"] = round(click_at, 3)
-                        result["auto"]["clicked"] = [cx, cy]
-                        after_img = session.capture()
-                        after_path = store.file("tour/after-action.png")
-                        session.save(after_img, after_path)
-                        result["auto"]["after_screenshot"] = str(after_path)
-                        store.append(
-                            "decision",
-                            arm="model",
-                            game_id=f"auto-{run_id}",
-                            round_no=(result.get("board") or {}).get("round_no"),
-                            turn_no=1,
-                            is_initial=True,
-                            observer_pid=0,
-                            chosen_action=response.action,
-                            request=view.to_wire(),
-                            response=response.raw,
-                            auto_timing=result["auto"],
-                        )
-                        store.append(
-                            "action_executed", action=response.action, x=cx, y=cy,
-                            source="auto_turn",
-                            at_s=round(time.perf_counter() - decision_at, 3),
-                        )
-                        print(
-                            f"[auto] CLICKED {response.action} at ({cx},{cy}) +{click_at:.2f}s "
-                            f"(total incl. settle +{time.perf_counter() - decision_at:.2f}s)"
-                        )
+                    if _auto_click_requested(args):
+                        check_image = session.capture()
+                        still_decision = _is_decision(ocr, check_image)
+                        result["auto"]["still_decision_before_click"] = still_decision
+                        if still_decision and response.action in ("draw", "stand"):
+                            cx, cy = (1123, 683) if response.action == "draw" else (147, 683)
+                            click_at = time.perf_counter() - decision_at
+                            session.click(cx, cy, hold_ms=80)
+                            result["auto"]["click_at_s"] = round(click_at, 3)
+                            result["auto"]["clicked"] = [cx, cy]
+                            after_img = session.capture()
+                            after_path = store.file("tour/after-action.png")
+                            session.save(after_img, after_path)
+                            result["auto"]["after_screenshot"] = str(after_path)
+                            store.append(
+                                "decision",
+                                arm="model",
+                                game_id=f"auto-{run_id}",
+                                round_no=(result.get("board") or {}).get("round_no"),
+                                turn_no=1,
+                                is_initial=True,
+                                observer_pid=0,
+                                chosen_action=response.action,
+                                request=view.to_wire(),
+                                response=response.raw,
+                                auto_timing=result["auto"],
+                            )
+                            store.append(
+                                "action_executed", action=response.action, x=cx, y=cy,
+                                source="auto_turn",
+                                at_s=round(time.perf_counter() - decision_at, 3),
+                            )
+                            print(
+                                f"[auto] CLICKED {response.action} at ({cx},{cy}) +{click_at:.2f}s "
+                                f"(total incl. settle +{time.perf_counter() - decision_at:.2f}s)"
+                            )
+                        else:
+                            result["auto"]["error"] = "decision screen no longer active; no click"
+                            store.append("error", message="auto_turn skipped click: decision window ended")
+                            print("[auto] 决策阶段已结束，未点击")
                     else:
-                        result["auto"]["error"] = "decision screen no longer active; no click"
-                        store.append("error", message="auto_turn skipped click: decision window ended")
-                        print("[auto] 决策阶段已结束，未点击")
+                        result["auto"]["click_skipped_reason"] = "auto_click_off"
+                        print("[auto] 自动点选决策已关闭，仅显示胜率预测（未点击）")
                     store.write_json("tour/result.json", result)
                 if auto_decide:
-                    publish_result(
-                        result,
-                        "clicked" if result["auto"].get("clicked") else "error",
-                        history=True,
-                    )
+                    _publish_auto_result(result)
             return 0
     except Exception as error:  # noqa: BLE001
         print(f"[collect] 失败: {type(error).__name__}: {error}")
@@ -948,46 +975,46 @@ def collect_fast_info(args: Any) -> int:
                         f"[auto] solver at +{solve_at_s:.2f}s action={response.action} "
                         f"U停={response.value_if_stand:.4f} U抽={response.value_if_draw:.4f}"
                     )
-                    check_image = session.capture()
-                    still_decision = _is_decision(ocr, check_image)
-                    result["auto"]["still_decision_before_click"] = still_decision
-                    if still_decision and response.action in ("draw", "stand"):
-                        cx, cy = (1123, 683) if response.action == "draw" else (147, 683)
-                        click_at = time.perf_counter() - decision_at
-                        session.click(cx, cy, hold_ms=80)
-                        result["auto"]["click_at_s"] = round(click_at, 3)
-                        result["auto"]["clicked"] = [cx, cy]
-                        after_img = session.capture()
-                        after_path = store.file("tour/after-action.png")
-                        session.save(after_img, after_path)
-                        result["auto"]["after_screenshot"] = str(after_path)
-                        store.append(
-                            "decision", arm="model", game_id=f"auto-{run_id}",
-                            round_no=(result.get("board") or {}).get("round_no"),
-                            turn_no=(result.get("board") or {}).get("turn_no", 1),
-                            is_initial=True, observer_pid=0,
-                            chosen_action=response.action, request=view.to_wire(),
-                            response=response.raw, auto_timing=result["auto"],
-                        )
-                        store.append(
-                            "action_executed", action=response.action, x=cx, y=cy,
-                            source="auto_turn_fast", at_s=round(time.perf_counter() - decision_at, 3),
-                        )
-                        print(
-                            f"[auto] CLICKED {response.action} at ({cx},{cy}) +{click_at:.2f}s "
-                            f"(total incl. settle +{time.perf_counter() - decision_at:.2f}s)"
-                        )
+                    if _auto_click_requested(args):
+                        check_image = session.capture()
+                        still_decision = _is_decision(ocr, check_image)
+                        result["auto"]["still_decision_before_click"] = still_decision
+                        if still_decision and response.action in ("draw", "stand"):
+                            cx, cy = (1123, 683) if response.action == "draw" else (147, 683)
+                            click_at = time.perf_counter() - decision_at
+                            session.click(cx, cy, hold_ms=80)
+                            result["auto"]["click_at_s"] = round(click_at, 3)
+                            result["auto"]["clicked"] = [cx, cy]
+                            after_img = session.capture()
+                            after_path = store.file("tour/after-action.png")
+                            session.save(after_img, after_path)
+                            result["auto"]["after_screenshot"] = str(after_path)
+                            store.append(
+                                "decision", arm="model", game_id=f"auto-{run_id}",
+                                round_no=(result.get("board") or {}).get("round_no"),
+                                turn_no=(result.get("board") or {}).get("turn_no", 1),
+                                is_initial=True, observer_pid=0,
+                                chosen_action=response.action, request=view.to_wire(),
+                                response=response.raw, auto_timing=result["auto"],
+                            )
+                            store.append(
+                                "action_executed", action=response.action, x=cx, y=cy,
+                                source="auto_turn_fast", at_s=round(time.perf_counter() - decision_at, 3),
+                            )
+                            print(
+                                f"[auto] CLICKED {response.action} at ({cx},{cy}) +{click_at:.2f}s "
+                                f"(total incl. settle +{time.perf_counter() - decision_at:.2f}s)"
+                            )
+                        else:
+                            result["auto"]["error"] = "decision screen no longer active; no click"
+                            store.append("error", message="auto_turn skipped click: decision window ended")
+                            print("[auto] 决策阶段已结束，未点击")
                     else:
-                        result["auto"]["error"] = "decision screen no longer active; no click"
-                        store.append("error", message="auto_turn skipped click: decision window ended")
-                        print("[auto] 决策阶段已结束，未点击")
+                        result["auto"]["click_skipped_reason"] = "auto_click_off"
+                        print("[auto] 自动点选决策已关闭，仅显示胜率预测（未点击）")
                     store.write_json("tour/result.json", result)
                 if auto_decide:
-                    publish_result(
-                        result,
-                        "clicked" if result["auto"].get("clicked") else "error",
-                        history=True,
-                    )
+                    _publish_auto_result(result)
             return 0
     except Exception as error:  # noqa: BLE001
         print(f"[fast] 失败: {type(error).__name__}: {error}")

@@ -64,6 +64,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     capture_parser.add_argument("--candidates", default="", help="自定义候选，格式 name:x:y,...（配合 --probe-info-targets）")
     capture_parser.add_argument("--collect-info", action="store_true", help="等决策界面后完整采集 4 人信息面板（手牌/祝福/牌库）并计时")
     capture_parser.add_argument("--auto-decide", action="store_true", help="配合 --collect-info：用采集到的真实状态调用模型并自动点击抽/停牌")
+    capture_parser.add_argument("--no-auto-click", action="store_true", help="配合 --auto-decide：只采集求解并显示胜率，不点击抽/停牌")
+    capture_parser.add_argument("--control-file", default="", help="controls.json 路径（默认 live-display/controls.json）；求解/点击前会复查自动胜率预测与自动点选开关")
     capture_parser.add_argument("--auto-turns", type=int, default=1, help="--collect-info --auto-decide：连续自动决策次数（每轮等待新决策界面，默认1）")
     capture_parser.add_argument("--auto-rounds", action="store_true", help="跨轮连续自动决策：自动检测状态、决策界面自动抽/停；点数小结/商店由人工操作，退出商店后自动继续；终局结算停止（隐式开启 collect-info + auto-decide）")
     capture_parser.add_argument("--cross-poll", type=float, default=0.55, help="--auto-rounds 非决策状态轮询间隔秒（默认0.55）")

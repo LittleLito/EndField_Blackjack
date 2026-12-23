@@ -30,6 +30,13 @@ if str(AUTOMATION) not in sys.path:
     sys.path.insert(0, str(AUTOMATION))
 
 from endfield_autotest.schema import Card, SUIT_NAMES  # noqa: E402
+from endfield_autotest.controls import (  # noqa: E402
+    AutomationControls,
+    controls_path,
+    load_controls,
+    save_controls,
+    toggle_controls,
+)
 
 APP_TITLE = "巫数乱斗 · 实机采集监视器"
 # Palette (dark, game-like)
@@ -173,6 +180,13 @@ class LiveDisplayApp(tk.Tk):
         self.title(APP_TITLE)
         self.configure(bg=BG)
         self.feed_dir = feed_dir or Path(os.environ.get("ENDFIELD_LIVE_DISPLAY_DIR") or (AUTOMATION / "runs" / "live-display"))
+        self.controls_file = controls_path(self.feed_dir)
+        self.controls = load_controls(self.controls_file)
+        self.auto_predict_var = tk.BooleanVar(master=self, value=self.controls.auto_predict)
+        self.auto_click_var = tk.BooleanVar(master=self, value=self.controls.auto_click)
+        self._last_controls_sig: tuple[int, int] | None = None
+        self.auto_predict_toggle: tk.Checkbutton | None = None
+        self.auto_click_toggle: tk.Checkbutton | None = None
         self.current_file = self.feed_dir / "current.json"
         self.history_file = self.feed_dir / "history.jsonl"
         self.current_snapshot: dict[str, Any] | None = None
@@ -248,6 +262,73 @@ class LiveDisplayApp(tk.Tk):
         self.canvas.bind("<Configure>", self._on_canvas_configure)
         self.bind_all("<MouseWheel>", self._on_mousewheel)
 
+    def _update_control_widgets(self) -> None:
+        """auto_click is unavailable while auto_predict is off."""
+        predict_toggle = getattr(self, "auto_predict_toggle", None)
+        click_toggle = getattr(self, "auto_click_toggle", None)
+        try:
+            if predict_toggle is not None and predict_toggle.winfo_exists():
+                predict_toggle.configure(
+                    text="自动胜率预测：" + ("开" if self.controls.auto_predict else "关"),
+                    fg=TEXT if self.controls.auto_predict else MUTED,
+                )
+            if click_toggle is not None and click_toggle.winfo_exists():
+                click_toggle.configure(
+                    text="自动点选决策：" + ("开" if self.controls.auto_click else "关"),
+                    fg=TEXT if self.controls.auto_click else MUTED,
+                    state="normal" if self.controls.auto_predict else "disabled",
+                )
+        except Exception:
+            pass
+
+    def _set_controls(self, controls: AutomationControls, *, persist: bool) -> None:
+        controls = controls.normalized()
+        self.controls = controls
+        self.auto_predict_var.set(controls.auto_predict)
+        self.auto_click_var.set(controls.auto_click)
+        if persist and not save_controls(controls, self.controls_file):
+            self._status_message = "无法写入自动开关 controls.json"
+        try:
+            stat = self.controls_file.stat()
+            self._last_controls_sig = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            self._last_controls_sig = None
+        self._update_control_widgets()
+
+    def _on_auto_predict_toggle(self) -> None:
+        self._set_controls(
+            toggle_controls(
+                self.controls, auto_predict=bool(self.auto_predict_var.get())
+            ),
+            persist=True,
+        )
+
+    def _on_auto_click_toggle(self) -> None:
+        self._set_controls(
+            toggle_controls(
+                self.controls, auto_click=bool(self.auto_click_var.get())
+            ),
+            persist=True,
+        )
+
+    def _sync_controls_from_disk(self) -> None:
+        """Pick up changes made by another process (and the initial file)."""
+        try:
+            stat = self.controls_file.stat()
+            sig: tuple[int, int] | None = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            sig = None
+        if sig == self._last_controls_sig:
+            return
+        self._last_controls_sig = sig
+        controls = load_controls(self.controls_file)
+        if controls == self.controls:
+            return
+        self.controls = controls
+        self.auto_predict_var.set(controls.auto_predict)
+        self.auto_click_var.set(controls.auto_click)
+        self._update_control_widgets()
+
     def _on_body_configure(self, _event=None) -> None:
         self._sync_body_size()
 
@@ -305,6 +386,7 @@ class LiveDisplayApp(tk.Tk):
         self.after(280, self._poll)
 
     def _poll_once(self) -> None:
+        self._sync_controls_from_disk()
         try:
             if self.current_file.is_file():
                 st = self.current_file.stat()
@@ -636,6 +718,7 @@ class LiveDisplayApp(tk.Tk):
         columns.grid_columnconfigure(1, weight=1)
         columns.grid_columnconfigure(2, weight=1)
         columns.grid_columnconfigure(3, weight=1)
+        columns.grid_columnconfigure(4, weight=0)
 
         # --- Tangtang sticker at the far bottom-left + action caption
         col0 = tk.Frame(columns, bg=PANEL)
@@ -688,6 +771,29 @@ class LiveDisplayApp(tk.Tk):
             bg="#25384d", fg=TEXT, activebackground="#33536d", activeforeground="#ffffff",
             relief="flat", bd=0, font=_font(8, True), padx=8, pady=3, cursor="hand2",
         ).pack(anchor="w")
+
+        # --- a separate far-right column in the same bottom bar: model toggles
+        col4 = tk.Frame(columns, bg=PANEL)
+        col4.grid(row=0, column=4, sticky="nw", padx=(14, 0))
+        self.auto_predict_toggle = tk.Checkbutton(
+            col4, text="自动胜率预测", variable=self.auto_predict_var,
+            command=self._on_auto_predict_toggle, indicatoron=False,
+            bg="#243649", fg=TEXT, selectcolor="#1f6a8a",
+            activebackground="#314b63", activeforeground="#ffffff",
+            disabledforeground="#5e7188", relief="flat", bd=0,
+            font=_font(9, True), padx=10, pady=4, cursor="hand2", highlightthickness=0,
+        )
+        self.auto_predict_toggle.pack(anchor="w")
+        self.auto_click_toggle = tk.Checkbutton(
+            col4, text="自动点选决策", variable=self.auto_click_var,
+            command=self._on_auto_click_toggle, indicatoron=False,
+            bg="#243649", fg=TEXT, selectcolor="#1f6a8a",
+            activebackground="#314b63", activeforeground="#ffffff",
+            disabledforeground="#5e7188", relief="flat", bd=0,
+            font=_font(9, True), padx=10, pady=4, cursor="hand2", highlightthickness=0,
+        )
+        self.auto_click_toggle.pack(anchor="w", pady=(4, 0))
+        self._update_control_widgets()
 
     def _tangtang_photo(self) -> Any | None:
         """Small Tangtang sticker with the transparent background flattened to PANEL."""
