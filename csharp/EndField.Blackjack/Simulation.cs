@@ -46,19 +46,18 @@ public static class Simulation
     /// <summary>固定混合臂里基线分量的勇气值（基线模型默认 c=0.5：勇气值曲面重扫里对手 c=0.5~0.6 最强、玩家 0.4~0.6 最优）。</summary>
     public const double BlendCourage = 0.5;
 
-    private static readonly Dictionary<bool, Dictionary<string, double[]>> BlessingGain = new()
-    {
-        [false] = new Dictionary<string, double[]>
-        {
-            ["winner"] = new[] { 0.85, 0.10, 0.05 },
-            ["loser"] = new[] { 0.30, 0.50, 0.20 },
-        },
-        [true] = new Dictionary<string, double[]>
-        {
-            ["winner"] = new[] { 0.95, 0.05, 0.00 },
-            ["loser"] = new[] { 0.70, 0.25, 0.05 },
-        },
-    };
+    /// <summary>商店资源概率按位次档索引：0~3 = 第 1~4 名，4 = 爆牌。</summary>
+    private static readonly double[] ResourceGate = { 0.9, 0.8, 0.7, 0.6, 0.5 };
+
+    private static readonly double[] BlessingGateOpen = { 0.9, 0.8, 0.7, 0.6, 0.5 };
+
+    private static readonly double[] BlessingGateFull = { 0.6, 0.5, 0.4, 0.3, 0.2 };
+
+    private static readonly double[] DeckChangeGate = { 0.8, 0.7, 0.6, 0.5, 0.4 };
+
+    private static readonly double[] BlessingCount = { 0.3, 0.5, 0.2 };
+
+    private static readonly double[] DeckChangeCount = { 0.1, 0.4, 0.4, 0.1 };
 
     private static readonly string[] Packs =
     {
@@ -122,6 +121,18 @@ public static class Simulation
         }
 
         return grants;
+    }
+
+    /// <summary>商店位次档：0~3 = 第 1~4 名（并列取所占名次区间的最高名次），4 = 爆牌。</summary>
+    public static int RankSlot(Dictionary<int, int?> scores, int pid)
+    {
+        var score = scores[pid];
+        if (score is null)
+        {
+            return 4;
+        }
+
+        return scores.Count(item => item.Key != pid && item.Value.HasValue && item.Value.Value > score.Value);
     }
 
     /// <summary>实际发放折算成的名次效用：以第 3/4 名为零点，与规则结算表同口径。</summary>
@@ -338,7 +349,8 @@ public static class Simulation
         List<Player> players,
         List<double?>? predictionSink = null,
         List<RoundStats>? statsSink = null,
-        int roundIndex = 1)
+        int roundIndex = 1,
+        Dictionary<int, int?>? scoresSink = null)
     {
         RoundObserver?.Invoke(players);
         var rewards = RoundRewards(roundIndex);
@@ -529,6 +541,14 @@ public static class Simulation
             scores[player.Pid] = Blessings.SettleScore(Blessings.RootNode(visible, effects), visible, effects);
         }
 
+        if (scoresSink is not null)
+        {
+            foreach (var (pid, score) in scores)
+            {
+                scoresSink[pid] = score;
+            }
+        }
+
         var best = scores.Values.Where(score => score.HasValue).Select(score => score!.Value).DefaultIfEmpty(int.MinValue).Max();
         var winners = scores.Where(item => item.Value.HasValue && item.Value.Value == best).Select(item => item.Key).ToList();
         var share = winners.Count == 0 ? 0.0 : 1.0 / winners.Count;
@@ -717,16 +737,31 @@ public static class Simulation
         return Blessings.WithChosenSuit(effect, suit);
     }
 
-    private static void ShopVisit(int seed, int roundIndex, Player player, bool won)
+    private static void ShopVisit(int seed, int roundIndex, Player player, int rankSlot)
     {
-        var regular = player.Effects.Count(effect => !effect.Additional);
-        var distribution = BlessingGain[regular >= Blessings.MaxRegular][won ? "winner" : "loser"];
-        var countRng = Stream(seed, roundIndex, player.Pid, "shop-count");
-        var purchases = WeightedCount(countRng, distribution);
+        var regularFull = player.Effects.Count(effect => !effect.Additional) >= Blessings.MaxRegular;
+        var gateRng = Stream(seed, roundIndex, player.Pid, "shop-gate");
+        var blessingRng = Stream(seed, roundIndex, player.Pid, "shop-blessing");
+        var deckRng = Stream(seed, roundIndex, player.Pid, "shop-deck");
+        var purchases = 0;
+        var packs = 0;
+        if (gateRng.NextDouble() < ResourceGate[rankSlot])
+        {
+            if (blessingRng.NextDouble() < (regularFull ? BlessingGateFull : BlessingGateOpen)[rankSlot])
+            {
+                purchases = WeightedCount(blessingRng, BlessingCount);
+            }
+
+            if (deckRng.NextDouble() < DeckChangeGate[rankSlot])
+            {
+                packs = WeightedCount(deckRng, DeckChangeCount);
+            }
+        }
+
         for (var index = 0; index < purchases; index++)
         {
             var rng = Stream(seed, roundIndex, player.Pid, $"blessing:{index}");
-            regular = player.Effects.Count(effect => !effect.Additional);
+            var regular = player.Effects.Count(effect => !effect.Additional);
             var effect = Blessings.DrawBlessing(rng, player.Effects.ToArray(), regular >= Blessings.MaxRegular);
             if (effect is null)
             {
@@ -746,7 +781,6 @@ public static class Simulation
         }
 
         var before = player.Deck.Count;
-        var packs = WeightedCount(countRng, distribution);
         for (var index = 0; index < packs; index++)
         {
             OpenPack(Stream(seed, roundIndex, player.Pid, $"pack:{index}"), player.Deck);
@@ -834,14 +868,15 @@ public static class Simulation
         {
             List<double?>? sink = predictions is null ? null : new List<double?>();
             var roundStats = stats is null && utilities is null ? null : new List<RoundStats>();
-            var shares = PlayRound(seed, players, sink, roundStats, round + 1);
+            var scores = new Dictionary<int, int?>();
+            var shares = PlayRound(seed, players, sink, roundStats, round + 1, scores);
             results.Add(shares[0]);
             predictions?.Add(sink is { Count: > 0 } ? sink[0] : null);
             stats?.Add(roundStats![0]);
             utilities?.Add(roundStats![0].Utility);
             foreach (var player in players)
             {
-                ShopVisit(seed, round + 1, player, shares[player.Pid] > 0);
+                ShopVisit(seed, round + 1, player, RankSlot(scores, player.Pid));
             }
         }
 

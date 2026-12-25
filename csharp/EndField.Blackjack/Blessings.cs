@@ -334,7 +334,9 @@ public static class Blessings
 
     public static Blessing? DrawBlessing(Random rng, Blessing[] owned, bool additional)
     {
-        var pool = (additional ? AdditionalPool : Regular).Where(b => Array.IndexOf(owned, b) < 0).ToArray();
+        // 按名字去重：选花色祝福获得后 Suits 会被写入具体花色，record 值比较认不出它与目录里是同一个祝福
+        var ownedNames = owned.Select(item => item.Name).ToArray();
+        var pool = (additional ? AdditionalPool : Regular).Where(b => !ownedNames.Contains(b.Name)).ToArray();
         return pool.Length == 0 ? null : pool[rng.Next(pool.Length)];
     }
 
